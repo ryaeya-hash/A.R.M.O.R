@@ -1,3 +1,6 @@
+import hashlib
+import hmac
+import secrets
 from datetime import datetime, timedelta
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
@@ -22,3 +25,13 @@ def create_token(user_id: int, role: str) -> str:
 
 def decode_token(token: str) -> dict:
     return jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+
+
+def generate_otp() -> str:
+    return f"{secrets.randbelow(10**6):06d}"
+
+def hash_otp(email: str, otp: str) -> str:
+    return hmac.new(settings.secret_key.encode(), f"{email}:{otp}".encode(), hashlib.sha256).hexdigest()
+
+def check_otp(email: str, otp: str, hashed: str) -> bool:
+    return hmac.compare_digest(hash_otp(email, otp), hashed)
