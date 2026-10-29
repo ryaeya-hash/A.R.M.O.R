@@ -1,5 +1,5 @@
 from datetime import datetime, date, timedelta
-from sqlalchemy import String, Float, ForeignKey, Text, Integer
+from sqlalchemy import String, Float, ForeignKey, Text, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from .database import Base
 from .config import settings
@@ -51,6 +51,7 @@ class Ticket(Base):
     ticket_code: Mapped[str | None] = mapped_column(String(20), unique=True)  # SR-T-50127
     passenger_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     train_id: Mapped[int] = mapped_column(ForeignKey("trains.id"))
+    second_train_id: Mapped[int | None] = mapped_column(ForeignKey("trains.id"), nullable=True)
     source: Mapped[str] = mapped_column(String(80))
     destination: Mapped[str] = mapped_column(String(80))
     journey_date: Mapped[date]
@@ -60,9 +61,12 @@ class Ticket(Base):
     payment_status: Mapped[str] = mapped_column(String(10), default="paid")
     payment_mode: Mapped[str] = mapped_column(String(10), default="online")
     booked_by_staff_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
-    line: Mapped[str | None] = mapped_column(String(20))
+    line: Mapped[str | None] = mapped_column(String(60))
     dep_time: Mapped[str | None] = mapped_column(String(5))
     arr_time: Mapped[str | None] = mapped_column(String(5))
+    change_station: Mapped[str | None] = mapped_column(String(80))
+    second_dep_time: Mapped[str | None] = mapped_column(String(5))
+    second_arr_time: Mapped[str | None] = mapped_column(String(5))
     valid_from: Mapped[datetime | None]
     valid_until: Mapped[datetime | None]
     consent_gps: Mapped[bool] = mapped_column(default=False)
@@ -88,6 +92,25 @@ class GateLog(Base):
     latitude: Mapped[float] = mapped_column(Float)
     longitude: Mapped[float] = mapped_column(Float)
     logged_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+
+class Station(Base):
+    """Sample GPS position of each station (filled automatically by the GPS check)."""
+    __tablename__ = "stations"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+
+class GpsFlag(Base):
+    """Remembers which GPS violations were already reported for a ticket, so none is reported twice.
+    Plain ticket id (no foreign key) so it survives ticket deletion."""
+    __tablename__ = "gps_flags"
+    __table_args__ = (UniqueConstraint("ticket_id", "flag_key", name="uq_gps_flag"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(Integer, index=True)
+    flag_key: Mapped[str] = mapped_column(String(40))
+    violation_type: Mapped[str] = mapped_column(String(30))
+    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
 
 class Challan(Base):
     """A fine. The evidence (clip, GPS data) lives in the separate violations database;
@@ -136,6 +159,34 @@ class Notification(Base):
     challan_id: Mapped[int | None] = mapped_column(Integer)
     is_read: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+
+class RailPass(Base):
+    """A monthly, quarterly, or half-yearly sample pass and its optional concession review."""
+    __tablename__ = "rail_passes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    pass_code: Mapped[str | None] = mapped_column(String(24), unique=True)
+    passenger_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    source: Mapped[str] = mapped_column(String(80))
+    destination: Mapped[str] = mapped_column(String(80))
+    line: Mapped[str] = mapped_column(String(40))
+    travel_class: Mapped[str] = mapped_column(String(20))
+    duration: Mapped[str] = mapped_column(String(20))
+    start_date: Mapped[date]
+    end_date: Mapped[date]
+    fare: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(24), default="active") # active / pending_review / approved / rejected / expired
+    payment_status: Mapped[str] = mapped_column(String(12), default="paid")
+    concession_requested: Mapped[bool] = mapped_column(default=False)
+    concession_verified: Mapped[bool] = mapped_column(default=False)
+    concession_slip_path: Mapped[str | None] = mapped_column(String(255))
+    identity_proof_path: Mapped[str | None] = mapped_column(String(255))
+    review_note: Mapped[str | None] = mapped_column(Text)
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None]
+    created_by_staff_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    remind_3d_sent: Mapped[bool] = mapped_column(default=False)
+    remind_1d_sent: Mapped[bool] = mapped_column(default=False)
 
 class AuditLog(Base):
     """What each counter staff member did. Plain ids (no foreign keys) so the trail survives ticket deletion."""

@@ -9,7 +9,8 @@ from reportlab.pdfgen import canvas
 NAVY, AMBER, GREY = HexColor("#0b2545"), HexColor("#f5a623"), HexColor("#64748b")
 
 
-def build_ticket_pdf(ticket, passenger, train_number: str = "", issued_by: str | None = None) -> bytes:
+def build_ticket_pdf(ticket, passenger, train_number: str = "", issued_by: str | None = None,
+                     second_train_number: str = "") -> bytes:
     buf = BytesIO()
     w, h = 105 * mm, 165 * mm
     c = canvas.Canvas(buf, pagesize=(w, h))
@@ -33,7 +34,8 @@ def build_ticket_pdf(ticket, passenger, train_number: str = "", issued_by: str |
     c.drawString(8 * mm, h - 40 * mm, f"{ticket.source}")
     c.setFont("Helvetica", 9)
     c.setFillColor(GREY)
-    c.drawString(8 * mm, h - 46 * mm, "to")
+    c.drawString(8 * mm, h - 46 * mm,
+                 f"via {ticket.change_station}" if ticket.change_station else "to")
     c.setFillColor(NAVY)
     c.setFont("Helvetica-Bold", 15)
     c.drawString(8 * mm, h - 54 * mm, f"{ticket.destination}")
@@ -41,7 +43,7 @@ def build_ticket_pdf(ticket, passenger, train_number: str = "", issued_by: str |
     rows = [
         ("Ticket ID", ticket.ticket_code),
         ("Passenger", f"{passenger.name} ({passenger.passenger_code})"),
-        ("Line / Train", f"{ticket.line or '-'}  #{train_number}"),
+        ("Line / Train", f"{ticket.line or '-'}  #{train_number}" + (f" then #{second_train_number}" if second_train_number else "")),
         ("Date", ticket.journey_date.strftime("%d %b %Y")),
         ("Departs / Arrives", f"{ticket.dep_time or '-'}  /  {ticket.arr_time or '-'}"),
         ("Class / Type", f"{ticket.travel_class.title()} class, {ticket.ticket_type}"),
@@ -70,11 +72,14 @@ def build_ticket_pdf(ticket, passenger, train_number: str = "", issued_by: str |
     c.setStrokeColor(AMBER)
     c.setDash(2, 2)
     c.line(6 * mm, 17 * mm, w - 6 * mm, 17 * mm)
+    c.setFillColor(NAVY)
+    c.setFont("Helvetica-Bold", 7)
+    c.drawString(8 * mm, 13.5 * mm, "Please board the train within 1 hour of booking.")
     c.setFillColor(GREY)
     c.setFont("Helvetica", 6.5)
-    c.drawString(8 * mm, 12 * mm, "Keep this ticket until you leave the station. It may be checked by staff or cameras.")
+    c.drawString(8 * mm, 10 * mm, "Keep this ticket until you leave the station. It may be checked by staff or cameras.")
     if issued_by:
-        c.drawString(8 * mm, 8 * mm, f"Issued at the ticket counter by {issued_by}")
+        c.drawString(8 * mm, 6.5 * mm, f"Issued at the ticket counter by {issued_by}")
     c.showPage()
     c.save()
     return buf.getvalue()

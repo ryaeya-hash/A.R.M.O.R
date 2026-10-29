@@ -7,6 +7,7 @@ from .. import email_service
 from ..config import settings
 from ..deps import get_db, get_current_user
 from ..models import User
+from ..photo_quality import analyse_bytes, photo_problems
 from ..schemas import TokenOut, UserOut, RegisterOut, OtpVerify, OtpResend, ForgotIn, ResetIn
 from ..security import (hash_password, verify_password, create_token,
                         generate_otp, hash_otp, check_otp)
@@ -31,6 +32,15 @@ def _issue_otp(user: User, db: Session) -> bool:
         return email_service.send_otp_email(user.email, otp, user.name)
     except Exception:
         raise HTTPException(502, "Could not send the verification email. Check the SMTP settings in backend/.env.")
+
+
+@router.post("/photo-check")
+def photo_check(photo: UploadFile = File(...)):
+    """Used by the camera screen. Tells the person what to fix (distance, blur, light, face)."""
+    data = photo.file.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(400, "Photo must be smaller than 5 MB")
+    return analyse_bytes(data)
 
 
 @router.post("/register", response_model=RegisterOut)
@@ -70,6 +80,10 @@ def register(
     if os.path.getsize(path) > 5 * 1024 * 1024:
         os.remove(path)
         raise HTTPException(400, "Photo must be smaller than 5 MB")
+    problems = photo_problems(path)
+    if problems:
+        os.remove(path)
+        raise HTTPException(422, "Photo not accepted: " + " ".join(problems))
 
     if existing:  # unverified earlier attempt: update it so the email is never locked
         user = existing

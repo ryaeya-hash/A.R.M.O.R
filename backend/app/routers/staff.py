@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..deps import get_db, require_roles
 from ..models import AuditLog, Ticket, User
+from ..photo_quality import photo_problems
 from ..schemas import PassengerBrief, StaffTicketCreate, TicketOut, TokenOut
 from ..security import create_token, hash_password, verify_password
 from ..services import audit, create_ticket
@@ -110,6 +111,10 @@ def register_passenger(
     if os.path.getsize(path) > 5 * 1024 * 1024:
         os.remove(path)
         raise HTTPException(400, "Photo must be smaller than 5 MB")
+    problems = photo_problems(path)
+    if problems:
+        os.remove(path)
+        raise HTTPException(422, "Photo not accepted: " + " ".join(problems))
 
     user = User(name=name, email=email, phone=phone, photo_path=path, role="passenger",
                 is_verified=True, created_by_staff_id=staff.id,
@@ -137,7 +142,8 @@ def book_for_passenger(data: StaffTicketCreate, db: Session = Depends(get_db),
                            destination=data.destination, journey_date=data.journey_date,
                            travel_class=data.travel_class, ticket_type=data.ticket_type,
                            consent_gps=False,   # the passenger agrees later in the app; printed tickets never track
-                           booked_by=staff, payment_mode="cash", delivery=data.delivery)
+                           booked_by=staff, payment_mode="cash", delivery=data.delivery,
+                           second_train_id=data.second_train_id, change_station=data.change_station)
     audit(db, staff, "BOOK_TICKET", passenger.id, ticket.id,
           f"{ticket.ticket_code} {ticket.source}-{ticket.destination} Rs.{ticket.fare} cash, delivery={data.delivery}")
     db.commit()

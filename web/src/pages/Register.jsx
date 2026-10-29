@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
+import CameraCapture from "../components/CameraCapture.jsx";
 import { Card, Field, Button, Alert } from "../components/ui.jsx";
 import { GMAIL_RE, PHONE_RE, passwordChecks } from "../utils.js";
 
@@ -9,7 +10,6 @@ export default function Register() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
   const [photo, setPhoto] = useState(null);
-  const [preview, setPreview] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -21,12 +21,6 @@ export default function Register() {
   const passed = checks.filter((c) => c.ok).length;
   const strength = passed <= 2 ? ["Weak", "bg-red-500"] : passed <= 4 ? ["Fair", "bg-amber"] : passed === 5 ? ["Good", "bg-lime-500"] : ["Strong", "bg-green-600"];
 
-  function onPhoto(e) {
-    const file = e.target.files[0];
-    setPhoto(file || null);
-    setPreview(file ? URL.createObjectURL(file) : null);
-  }
-
   async function onSubmit(e) {
     e.preventDefault();
     setError("");
@@ -34,7 +28,7 @@ export default function Register() {
     if (!emailOk) return setError("Enter a valid Gmail address (for example name@gmail.com).");
     if (!phoneOk) return setError("Phone number must be exactly 10 digits and start with 6, 7, 8 or 9.");
     if (checks.some((c) => !c.ok)) return setError("Please choose a stronger password (see the checklist).");
-    if (!photo) return setError("Please upload a recent photo of yourself.");
+    if (!photo) return setError("Please take a photo of yourself with the camera.");
 
     const data = new FormData();
     data.append("name", form.name.trim());
@@ -88,17 +82,13 @@ export default function Register() {
               <ul className="mt-1 text-xs space-y-0.5">
                 {checks.map((c) => (
                   <li key={c.label} className={c.ok ? "text-green-700" : "text-slate-500"}>
-                    {c.ok ? "✓" : "○"} {c.label}
+                    {c.ok ? "\u2713" : "\u25CB"} {c.label}
                   </li>
                 ))}
               </ul>
             </div>
           )}
-          <label className="block mb-4">
-            <span className="block text-sm font-medium text-slate-700 mb-1">Reference photo (JPG or PNG)</span>
-            <input type="file" accept="image/jpeg,image/png" onChange={onPhoto} className="block w-full text-sm" />
-          </label>
-          {preview && <img src={preview} alt="Preview" className="w-24 h-24 object-cover rounded-full border-2 border-amber mb-4" />}
+          <CameraCapture onCapture={setPhoto} />
           <Button type="submit" disabled={loading}>{loading ? "Sending code..." : "Register and send code"}</Button>
         </form>
         <p className="text-sm text-slate-500 mt-4 text-center">

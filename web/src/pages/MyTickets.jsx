@@ -20,6 +20,7 @@ function TicketCard({ t, history, token }) {
       <div className="text-sm">
         <div className="font-bold text-navy text-base">{t.ticket_code}</div>
         <div className="text-slate-700">{t.source} to {t.destination}</div>
+        {t.change_station && <div className="text-xs text-sky-800">Single through-ticket · change at {t.change_station} · second train {t.second_dep_time}</div>}
         <div className="text-slate-500">
           {t.line ? `${t.line} · ` : ""}{t.dep_time ? `${t.dep_time} to ${t.arr_time} · ` : ""}{t.journey_date}
         </div>
@@ -30,12 +31,16 @@ function TicketCard({ t, history, token }) {
             {t.delete_on && <> · Removed automatically on <b>{new Date(t.delete_on).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</b></>}
           </div>
         ) : (
-          t.valid_until && <div className="text-xs text-slate-500">Valid until {fmtDateTime(t.valid_until)}</div>
+          <>
+            {t.valid_until && <div className="text-xs text-slate-500">Valid until {fmtDateTime(t.valid_until)}</div>}
+            <div className="text-xs text-amber-dark mt-1">Please board the train within 1 hour of booking.</div>
+          </>
         )}
         <span className={"inline-block mt-1 text-xs rounded-full px-2 py-0.5 " + BADGE[state][1]}>{BADGE[state][0]}</span>
         {t.payment_mode === "cash" && <span className="inline-block mt-1 ml-1 text-xs rounded-full px-2 py-0.5 bg-amber/20 text-amber-dark">Counter ticket</span>}
-        <div>
-          <button onClick={() => openPdf(t.id, token, { code: t.ticket_code })} className="text-xs text-navy underline mt-1">View / print PDF</button>
+        <div className="flex gap-3 mt-1">
+          <button onClick={() => openPdf(t.id, token, { code: t.ticket_code })} className="text-xs text-navy underline">View / print PDF</button>
+          <Link to={`/tickets/${t.id}/map`} className="text-xs text-navy font-semibold underline">Track on map</Link>
         </div>
       </div>
     </Card>

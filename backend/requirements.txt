@@ -8,3 +8,5 @@ python-jose[cryptography]
 argon2-cffi
 python-multipart
 reportlab
+opencv-python-headless
+numpy

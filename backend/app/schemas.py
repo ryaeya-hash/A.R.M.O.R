@@ -64,6 +64,8 @@ class TicketCreate(BaseModel):
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     consent_gps: bool
+    second_train_id: int | None = None
+    change_station: str | None = None
 
 class TicketOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -71,12 +73,16 @@ class TicketOut(BaseModel):
     ticket_code: str
     passenger_id: int
     train_id: int
+    second_train_id: int | None = None
     line: str | None = None
     source: str
     destination: str
     journey_date: date
     dep_time: str | None = None
     arr_time: str | None = None
+    change_station: str | None = None
+    second_dep_time: str | None = None
+    second_arr_time: str | None = None
     travel_class: str
     ticket_type: str
     fare: float
@@ -150,3 +156,5 @@ class StaffTicketCreate(BaseModel):
     ticket_type: Literal["one-way", "return"]
     cash_received: bool
     delivery: Literal["online", "print"]
+    second_train_id: int | None = None
+    change_station: str | None = None
