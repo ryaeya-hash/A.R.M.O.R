@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..deps import get_db, get_current_user
 from ..models import User
+from ..photo_quality import photo_problems
 from ..schemas import ProfileOut, ProfileUpdate, PasswordChange
 from ..security import hash_password, verify_password
 from ..validators import COUNTER_DOMAIN, clean_phone, password_problems
@@ -63,6 +64,10 @@ def change_photo(photo: UploadFile = File(...), db: Session = Depends(get_db),
     if os.path.getsize(path) > 5 * 1024 * 1024:
         os.remove(path)
         raise HTTPException(400, "Photo must be smaller than 5 MB")
+    problems = photo_problems(path)
+    if problems:
+        os.remove(path)
+        raise HTTPException(422, "Photo not accepted: " + " ".join(problems))
     old = user.photo_path
     user.photo_path = path
     db.commit()

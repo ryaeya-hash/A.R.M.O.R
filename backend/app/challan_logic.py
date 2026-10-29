@@ -18,9 +18,13 @@ VIOLATION_TITLES = {
     "return_expired": "Return ticket used after its validity",
     "littering": "Littering in the train or station",
     "wrong_coach": "Travelling in the wrong coach",
+    "gps_off": "Location sharing was switched off during your journey",
 }
 FINES = {"ticketless": 500.0, "wrong_station": 250.0, "late_boarding": 100.0,
-         "return_expired": 250.0, "littering": 200.0, "wrong_coach": 100.0}
+         "return_expired": 250.0, "littering": 200.0, "wrong_coach": 100.0,
+         "gps_off": 10.0}
+# Challans of these types never get the repeating late fee: they stay at their base amount.
+NO_LATE_FEE = {"gps_off"}
 
 
 def challan_code(c: Challan) -> str:
@@ -33,10 +37,11 @@ def notify(db: Session, user_id: int, kind: str, title: str, body: str, challan_
 
 def amounts(c: Challan, now: datetime | None = None) -> dict:
     """Late fines are worked out on the fly: one fine for every full 20 days unpaid, repeating until paid.
-    Time spent in a dispute does not count."""
+    Time spent in a dispute does not count. Challans in NO_LATE_FEE (the Rs 10 location challan) never grow."""
     now = now or datetime.utcnow()
     base = float(c.base_amount)
-    each = float(max(settings.late_fee_min, round(base * settings.late_fee_percent / 100)))
+    no_late = (c.violation_type or "") in NO_LATE_FEE
+    each = 0.0 if no_late else float(max(settings.late_fee_min, round(base * settings.late_fee_percent / 100)))
     if c.status == "paid" and c.paid_at:
         as_of = c.paid_at
     elif c.status == "disputed" and c.disputed_at:
@@ -44,7 +49,7 @@ def amounts(c: Challan, now: datetime | None = None) -> dict:
     else:
         as_of = now
     days = (as_of - c.issued_at).total_seconds() / 86400 - (c.paused_days or 0)
-    periods = max(0, int(days // settings.challan_due_days)) if c.status != "waived" else 0
+    periods = 0 if (c.status == "waived" or no_late) else max(0, int(days // settings.challan_due_days))
     due_date = c.issued_at + timedelta(days=settings.challan_due_days + (c.paused_days or 0))
     total = 0.0 if c.status == "waived" else base + periods * each
     if c.status == "paid" and c.paid_amount is not None:     # what was actually paid is final
@@ -127,10 +132,14 @@ def report_violation(db: Session, vdb: Session, *, violation_type: str, detected
         db.add(challan)
         db.flush()
         rec.status = "challan_issued"
-        notify(db, passenger.id, "challan", "New challan issued",
-               f"{VIOLATION_TITLES.get(violation_type, violation_type)}. Fine: Rs. {amount:.0f}. "
-               f"Pay within {settings.challan_due_days} days to avoid late fines. If this is not you, you can complain.",
-               challan.id)
+        title = VIOLATION_TITLES.get(violation_type, violation_type)
+        if violation_type in NO_LATE_FEE:
+            body = (f"{title}. Fine: Rs. {amount:.0f}. No late fee is added to this challan. "
+                    f"If your phone lost signal or this is a mistake, you can complain.")
+        else:
+            body = (f"{title}. Fine: Rs. {amount:.0f}. "
+                    f"Pay within {settings.challan_due_days} days to avoid late fines. If this is not you, you can complain.")
+        notify(db, passenger.id, "challan", "New challan issued", body, challan.id)
     else:
         rec.status = "needs_review"
     db.commit()
@@ -148,9 +157,10 @@ def run_challan_maintenance() -> int:
         for c in db.query(Challan).filter(Challan.status == "unpaid").all():
             a = amounts(c, now)
             if not c.reminder_sent and 0 < a["days_left"] <= settings.reminder_days_before:
+                late_part = (f"After that a late fee of Rs. {a['late_fee_each']:.0f} is added every {settings.challan_due_days} days."
+                             if a["late_fee_each"] else "No late fee is added to this challan.")
                 notify(db, c.passenger_id, "reminder", "Challan due soon",
-                       f"Challan {challan_code(c)} (Rs. {a['total_due']:.0f}) is due in {a['days_left']} day(s). "
-                       f"After that a late fee of Rs. {a['late_fee_each']:.0f} is added every {settings.challan_due_days} days.", c.id)
+                       f"Challan {challan_code(c)} (Rs. {a['total_due']:.0f}) is due in {a['days_left']} day(s). {late_part}", c.id)
                 c.reminder_sent = True
                 created += 1
             if a["late_periods"] > (c.fine_periods_notified or 0):

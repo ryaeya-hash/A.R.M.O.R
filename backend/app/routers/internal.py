@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from ..challan_logic import FINES, report_violation, save_clip
 from ..config import settings
 from ..deps import get_db
+from ..gps_check import run_all
 from ..models import Ticket, User
 from ..violations_db import get_vdb
 
@@ -43,3 +44,14 @@ def create_violation(
         train_number=train_number, line=line, coach=coach, station=station, description=description,
         confidence=confidence, occurred_at=occurred_at, clip_path=clip_path,
         evidence_notes=evidence_notes, fine_amount=fine_amount)
+
+
+@router.post("/gps-check")
+def run_gps_check(days: int = 3, x_api_key: str = Header(""),
+                  db: Session = Depends(get_db), vdb: Session = Depends(get_vdb)):
+    """Module 2: checks the GPS logs of every ticket with activity in the last `days` days
+    and reports any new violations. Safe to run again and again (nothing is reported twice).
+    Send the header  X-API-Key: <INTERNAL_API_KEY from backend/.env>."""
+    if x_api_key != settings.internal_api_key:
+        raise HTTPException(401, "Invalid API key")
+    return run_all(db, vdb, days=days)

@@ -45,6 +45,8 @@ export default function StaffBook() {
           passenger_id: Number(id), train_id: s.train_id, source: pick.from, destination: pick.to,
           journey_date: pick.date, travel_class: travelClass, ticket_type: ticketType,
           cash_received: true, delivery,
+          second_train_id: pick.through ? pick.leg2.train_id : null,
+          change_station: pick.through ? pick.change_station : null,
         },
       });
       setTicket(t);
@@ -79,6 +81,7 @@ export default function StaffBook() {
           <div className="flex justify-center my-4"><QRCodeSVG value={ticket.ticket_code} size={150} /></div>
           <p className="font-medium text-slate-700">{ticket.source} to {ticket.destination}</p>
           <p className="text-sm text-slate-500">{ticket.line} · {ticket.dep_time} to {ticket.arr_time} · {ticket.journey_date}</p>
+          {ticket.change_station && <p className="text-sm text-slate-700 mt-1">One ticket via <b>{ticket.change_station}</b>. Second train departs at {ticket.second_dep_time}.</p>}
           <p className="text-sm text-slate-500">{ticket.travel_class} · {ticket.ticket_type}</p>
           <p className="text-lg font-semibold mt-2">Cash collected: Rs. {ticket.fare}</p>
           <p className="text-xs text-slate-500">Valid until {fmtDateTime(ticket.valid_until)}</p>
@@ -104,7 +107,7 @@ export default function StaffBook() {
       {location.state?.justRegistered && <Alert type="success">Passenger registered. You can now issue their ticket.</Alert>}
       {header}
       <div className="grid md:grid-cols-2 gap-6">
-        <TrainSearch onPick={setPick} />
+      <TrainSearch onPick={(p) => { setPick(p); if (p?.through) setTicketType("one-way"); }} />
         <div>
           <h2 className="text-2xl font-bold text-navy mb-4">Issue ticket</h2>
           <Card>
@@ -121,10 +124,11 @@ export default function StaffBook() {
                   <option value="second">Second class</option>
                   <option value="first">First class</option>
                 </Select>
-                <Select label="Ticket type" value={ticketType} onChange={(e) => setTicketType(e.target.value)}>
+                {!pick.through && <Select label="Ticket type" value={ticketType} onChange={(e) => setTicketType(e.target.value)}>
                   <option value="one-way">One-way</option>
                   <option value="return">Return</option>
-                </Select>
+                </Select>}
+                {pick.through && <div className="mb-4 rounded-md bg-sky-50 border border-sky-200 text-sm text-sky-900 p-3">Single through-ticket via <b>{pick.change_station}</b>; change to train #{pick.leg2.number} at {pick.leg2.departure}.</div>}
 
                 <fieldset className="mb-4">
                   <legend className="text-sm font-medium text-slate-700 mb-1">How does the passenger get the ticket?</legend>

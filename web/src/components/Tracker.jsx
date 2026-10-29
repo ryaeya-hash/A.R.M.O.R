@@ -13,7 +13,14 @@ function notify(body) {
   }
 }
 
-/** Shares the passenger's live location only while a ticket is valid, and tells them so. */
+/** True when the backend told us the journey is over (HTTP 410 / "journey has ended"). */
+function isJourneyEnded(e) {
+  if (!e) return false;
+  if (e.status === 410 || e.response?.status === 410) return true;
+  return /ended|stopped/i.test(String(e.message || ""));
+}
+
+/** Shares the passenger's live location while they travel, and tells them so. */
 export default function Tracker() {
   const { token, user } = useAuth();
   const isPassenger = Boolean(token && user?.role === "passenger");
@@ -21,6 +28,9 @@ export default function Tracker() {
   const [now, setNow] = useState(Date.now());
   const [gpsError, setGpsError] = useState("");
   const [lastPing, setLastPing] = useState(null);
+  // Tickets whose journey has ended: we never share location for these again.
+  const [endedIds, setEndedIds] = useState([]);
+  const [endedMsg, setEndedMsg] = useState("");
   const watchId = useRef(null);
   const lastSent = useRef(0);
   const prevTracked = useRef(null);
@@ -33,6 +43,8 @@ export default function Tracker() {
   useEffect(() => {
     if (!isPassenger) {
       setTickets([]);
+      setEndedIds([]);
+      setEndedMsg("");
       return;
     }
     load();
@@ -50,11 +62,17 @@ export default function Tracker() {
   }, []);
 
   const tracked = tickets
-    .filter((t) => t.consent_gps && new Date(t.valid_from).getTime() <= now && now <= new Date(t.valid_until).getTime())
+    .filter(
+      (t) =>
+        t.consent_gps &&
+        !endedIds.includes(t.id) &&
+        new Date(t.valid_from).getTime() <= now &&
+        now <= new Date(t.valid_until).getTime()
+    )
     .sort((a, b) => new Date(b.valid_until) - new Date(a.valid_until))[0];
   const needConsent = tickets.find((t) => !t.consent_gps && t.delivery === "online");
   const upcoming = tickets
-    .filter((t) => t.consent_gps && new Date(t.valid_from).getTime() > now)
+    .filter((t) => t.consent_gps && !endedIds.includes(t.id) && new Date(t.valid_from).getTime() > now)
     .sort((a, b) => new Date(a.valid_from) - new Date(b.valid_from))[0];
   const trackedId = tracked?.id;
 
@@ -66,8 +84,19 @@ export default function Tracker() {
     }
     setGpsError("");
     lastSent.current = 0;
+    let stopped = false;
+
+    const stopSharing = () => {
+      stopped = true;
+      if (watchId.current !== null) {
+        navigator.geolocation.clearWatch(watchId.current);
+        watchId.current = null;
+      }
+    };
+
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
+        if (stopped) return;
         setGpsError("");
         const t = Date.now();
         if (t - lastSent.current < 30000) return; // one update every 30 seconds
@@ -79,24 +108,31 @@ export default function Tracker() {
         })
           .then(() => setLastPing(new Date()))
           .catch((e) => {
-            if (/ended/i.test(e.message)) load();
+            if (isJourneyEnded(e)) {
+              // Backend says the journey is over: stop the GPS right now.
+              stopSharing();
+              setEndedIds((ids) => (ids.includes(trackedId) ? ids : [...ids, trackedId]));
+              setEndedMsg("Your journey has ended. Location sharing has stopped.");
+              notify("You have left the station. Location sharing has stopped.");
+              load();
+            }
           });
       },
-      () => setGpsError("Location is blocked. Please allow location access so your ticket stays valid."),
+      () => setGpsError("Location is blocked. Please allow location access so your journey can be tracked."),
       { enableHighAccuracy: true, maximumAge: 10000 }
     );
-    notify(`Location sharing is ON for ticket ${tracked.ticket_code} until ${fmtTime(tracked.valid_until)}.`);
+    notify(`Location sharing is ON for ticket ${tracked.ticket_code}. It will be switched off when you leave the station. Switching it off during your journey gives a challan of Rs 10.`);
     return () => {
-      if (watchId.current !== null) {
-        navigator.geolocation.clearWatch(watchId.current);
-        watchId.current = null;
-      }
+      stopSharing();
     };
   }, [trackedId, token]);
 
   useEffect(() => {
     if (prevTracked.current && !trackedId) {
-      notify("Your ticket validity has ended. Location sharing is now OFF.");
+      // Only announce this when it was not a journey-end (that has its own message).
+      if (!endedIds.includes(prevTracked.current)) {
+        notify("Your ticket has expired. Location sharing is now OFF.");
+      }
       load();
     }
     prevTracked.current = trackedId;
@@ -119,8 +155,9 @@ export default function Tracker() {
       <div className="bg-amber text-navy text-sm">
         <div className="max-w-5xl mx-auto px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
           <span>
-            Ticket <b>{needConsent.ticket_code}</b> was booked for you at the counter. Allow location sharing until it
-            expires at <b>{fmtTime(needConsent.valid_until)}</b>?
+            Ticket <b>{needConsent.ticket_code}</b> was booked for you at the counter. Allow location sharing? It will
+            be switched off when you leave the station at the end of your journey. Switching it off during your
+            journey gives a challan of Rs 10.
           </span>
           <button onClick={() => allow(needConsent.id)} className="rounded-md bg-navy text-white font-semibold px-3 py-1">
             Allow location sharing
@@ -135,15 +172,32 @@ export default function Tracker() {
       <div className={"text-sm text-white " + (gpsError ? "bg-red-600" : "bg-green-600")}>
         <div className="max-w-5xl mx-auto px-4 py-2">
           {gpsError ? (
-            <span><b>Location problem:</b> {gpsError}</span>
+            <span>
+              <b>Location problem:</b> {gpsError}{" "}
+              <b>If location stays off during your journey you will get a challan of Rs 10.</b>
+            </span>
           ) : (
             <span>
-              <b>Location sharing is ON</b> for ticket {tracked.ticket_code} until{" "}
-              <b>{fmtTime(tracked.valid_until)}</b>. It switches off automatically when your ticket expires.
-              Keep this tab open.
+              <b>Location sharing is ON</b> for ticket {tracked.ticket_code}. It will be switched off when you leave
+              the station. Please board the train within 1 hour of booking. Keep this tab open.{" "}
+              <b>Do not switch location off: you will get a challan of Rs 10.</b>
               {lastPing && <span className="opacity-80"> Last update {lastPing.toLocaleTimeString()}.</span>}
             </span>
           )}
+        </div>
+      </div>
+    );
+  }
+  if (endedMsg) {
+    return (
+      <div className="bg-slate-700 text-white text-sm">
+        <div className="max-w-5xl mx-auto px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
+          <span>
+            <b>{endedMsg}</b> Thank you for travelling with A.R.M.O.R.
+          </span>
+          <button onClick={() => setEndedMsg("")} className="rounded-md bg-white/20 px-3 py-1 font-semibold">
+            Dismiss
+          </button>
         </div>
       </div>
     );
@@ -153,7 +207,7 @@ export default function Tracker() {
       <div className="bg-sky-700 text-white text-sm">
         <div className="max-w-5xl mx-auto px-4 py-2">
           Location sharing for ticket {upcoming.ticket_code} will start at <b>{fmtTime(upcoming.valid_from)}</b> and
-          stop when the ticket expires at <b>{fmtTime(upcoming.valid_until)}</b>.
+          will be switched off when you leave the station. Please board the train within 1 hour of booking.
         </div>
       </div>
     );

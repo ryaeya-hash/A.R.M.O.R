@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { request } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import AuthImage from "../components/AuthImage.jsx";
+import CameraCapture from "../components/CameraCapture.jsx";
 import PasswordFields, { passwordIsStrong } from "../components/PasswordFields.jsx";
 import { Card, Field, Button, Alert } from "../components/ui.jsx";
 import { PHONE_RE } from "../utils.js";
@@ -12,6 +13,7 @@ export default function Profile() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [photoVersion, setPhotoVersion] = useState(0);
+  const [showCam, setShowCam] = useState(false);
   const [msg, setMsg] = useState({ detail: "", photo: "", pw: "" });
   const [err, setErr] = useState({ detail: "", photo: "", pw: "" });
   const [cur, setCur] = useState("");
@@ -40,8 +42,8 @@ export default function Profile() {
     } catch (ex) { flash("detail", false, ex.message); } finally { setBusy(""); }
   }
 
-  async function changePhoto(e) {
-    const file = e.target.files[0];
+  // called when the camera has taken a good photo (file is null while retaking)
+  async function uploadPhoto(file) {
     if (!file) return;
     const form = new FormData();
     form.append("photo", file);
@@ -49,8 +51,9 @@ export default function Profile() {
     try {
       await request("/profile/photo", { method: "POST", token, form });
       setPhotoVersion((v) => v + 1);
+      setShowCam(false);
       flash("photo", true, "Photo updated.");
-    } catch (ex) { flash("photo", false, ex.message); } finally { setBusy(""); e.target.value = ""; }
+    } catch (ex) { flash("photo", false, ex.message); } finally { setBusy(""); }
   }
 
   async function changePassword(e) {
@@ -68,19 +71,30 @@ export default function Profile() {
 
   return (
     <div className="max-w-2xl mx-auto mt-8 px-4 pb-10 space-y-6">
-      <Card className="flex items-center gap-5">
-        <AuthImage path="/profile/photo" version={photoVersion} className="w-24 h-24 rounded-full object-cover border-4 border-amber" alt="Your photo" />
-        <div className="flex-1">
-          <h1 className="text-2xl font-bold text-navy">{p.name}</h1>
-          <div className="text-sm text-slate-600">Passenger ID: <b>{p.passenger_code}</b></div>
-          <div className="text-xs text-slate-500">Member since {new Date(p.created_at + "Z").toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</div>
-          <label className="inline-block mt-2 text-sm text-navy font-semibold underline cursor-pointer">
-            {busy === "photo" ? "Uploading..." : "Change photo"}
-            <input type="file" accept="image/jpeg,image/png" onChange={changePhoto} className="hidden" />
-          </label>
-          {msg.photo && <p className="text-xs text-green-700">{msg.photo}</p>}
-          {err.photo && <p className="text-xs text-red-600">{err.photo}</p>}
+      <Card>
+        <div className="flex items-center gap-5">
+          <AuthImage path="/profile/photo" version={photoVersion} className="w-24 h-24 rounded-full object-cover border-4 border-amber" alt="Your photo" />
+          <div className="flex-1">
+            <h1 className="text-2xl font-bold text-navy">{p.name}</h1>
+            <div className="text-sm text-slate-600">Passenger ID: <b>{p.passenger_code}</b></div>
+            <div className="text-xs text-slate-500">Member since {new Date(p.created_at + "Z").toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</div>
+            {!showCam && (
+              <button type="button" onClick={() => { setShowCam(true); setMsg((m) => ({ ...m, photo: "" })); setErr((x) => ({ ...x, photo: "" })); }}
+                className="inline-block mt-2 text-sm text-navy font-semibold underline">
+                Change photo (use camera)
+              </button>
+            )}
+            {msg.photo && <p className="text-xs text-green-700">{msg.photo}</p>}
+            {err.photo && <p className="text-xs text-red-600">{err.photo}</p>}
+          </div>
         </div>
+        {showCam && (
+          <div className="mt-5 border-t border-slate-200 pt-4">
+            {busy === "photo" && <p className="text-sm text-slate-500 mb-2">Uploading...</p>}
+            <CameraCapture onCapture={uploadPhoto} />
+            <button type="button" onClick={() => setShowCam(false)} className="text-sm text-slate-500 underline">Cancel</button>
+          </div>
+        )}
       </Card>
 
       <Card>

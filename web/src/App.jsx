@@ -8,6 +8,7 @@ import Verify from "./pages/Verify.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import Book from "./pages/Book.jsx";
 import MyTickets from "./pages/MyTickets.jsx";
+import LiveTrip from "./pages/LiveTrip.jsx";
 import Profile from "./pages/Profile.jsx";
 import StaffLogin from "./pages/StaffLogin.jsx";
 import StaffDashboard from "./pages/StaffDashboard.jsx";
@@ -19,6 +20,8 @@ import ChallanDetail from "./pages/ChallanDetail.jsx";
 import Notifications from "./pages/Notifications.jsx";
 import ReviewLogin from "./pages/ReviewLogin.jsx";
 import ReviewDashboard from "./pages/ReviewDashboard.jsx";
+import Passes from "./pages/Passes.jsx";
+import StaffPasses from "./pages/StaffPasses.jsx";
 
 function RoleRoute({ role, children }) {
   const { token, user } = useAuth();
@@ -42,7 +45,9 @@ export default function App() {
         <Route path="/verify" element={<Verify />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/book" element={<RoleRoute role="passenger"><Book /></RoleRoute>} />
+        <Route path="/passes" element={<RoleRoute role="passenger"><Passes /></RoleRoute>} />
         <Route path="/tickets" element={<RoleRoute role="passenger"><MyTickets /></RoleRoute>} />
+        <Route path="/tickets/:id/map" element={<RoleRoute role="passenger"><LiveTrip /></RoleRoute>} />
         <Route path="/profile" element={<RoleRoute role="passenger"><Profile /></RoleRoute>} />
         <Route path="/challans" element={<RoleRoute role="passenger"><Challans /></RoleRoute>} />
         <Route path="/challans/:id" element={<RoleRoute role="passenger"><ChallanDetail /></RoleRoute>} />
@@ -54,6 +59,7 @@ export default function App() {
         <Route path="/staff/register" element={<RoleRoute role="staff"><StaffRegisterPassenger /></RoleRoute>} />
         <Route path="/staff/book/:id" element={<RoleRoute role="staff"><StaffBook /></RoleRoute>} />
         <Route path="/staff/history" element={<RoleRoute role="staff"><StaffHistory /></RoleRoute>} />
+        <Route path="/staff/passes" element={<RoleRoute role="staff"><StaffPasses /></RoleRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>
