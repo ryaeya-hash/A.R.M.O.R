@@ -1,0 +1,36 @@
+{
+  "section": "Harbour",
+  "station": "Vashi",
+  "train_number": "VASHI-DEMO",
+  "coaches": [
+    {
+      "coach": "F1",
+      "coach_type": "first",
+      "layout": "first-class",
+      "cameras": [
+        {"camera": "inside", "position": "first-class coach view", "video": "../videos/replace_with_first_class_clip.mp4"}
+      ]
+    },
+    {
+      "coach": "C1",
+      "coach_type": "second",
+      "layout": "standard",
+      "cameras": [
+        {"camera": "door-1", "position": "first door", "video": "../videos/vashi_c1_door1.mp4"},
+        {"camera": "door-2", "position": "second door", "video": "../videos/vashi_c1_door2.mp4"},
+        {"camera": "middle", "position": "middle", "video": "../videos/vashi_c1_middle.mp4"},
+        {"camera": "end", "position": "coach end", "video": "../videos/vashi_c1_end.mp4"}
+      ]
+    },
+    {
+      "coach": "D1",
+      "coach_type": "divyangjan",
+      "layout": "divyangjan",
+      "cameras": [
+        {"camera": "door-1", "position": "door view A", "video": "../videos/vashi_d1_door_a.mp4"},
+        {"camera": "door-2", "position": "door view B", "video": "../videos/vashi_d1_door_b.mp4"},
+        {"camera": "end", "position": "coach end", "video": "../videos/vashi_d1_end.mp4"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "section": "Harbour",
+  "line": "Harbour",
+  "station": "Vashi",
+  "train_number": "HSD0800",
+  "metadata_note": "Saved demo clips are configured to the sample train and Vashi; this is not live train position data.",
+  "profile_emails": [
+    "alreya25fernandes@gmail.com",
+    "sojabigail4@gmail.com",
+    "cosmopalstv@gmail.com"
+  ],
+  "events": [
+    {
+      "video": "demo_videos/littering/detetected_thrwoing1.mp4",
+      "camera": "Littering demo 1",
+      "coach": "Unknown coach",
+      "outcome": "positive_labeled",
+      "target_email": "sojabigail4@gmail.com",
+      "demo_subject": "pink shirt"
+    }
+  ]
+}

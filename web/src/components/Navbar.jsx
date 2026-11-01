@@ -39,7 +39,16 @@ export default function Navbar() {
                 <NavLink to="/staff/passes" className={linkClass}>Pass desk</NavLink>
               </>
             )}
-            {(role === "admin" || role === "tc") && <NavLink to="/review" className={linkClass}>Disputes</NavLink>}
+            {(role === "admin" || role === "tc") && (
+              <>
+                <NavLink to="/review" className={linkClass}>Disputes</NavLink>
+                <NotificationBell />
+              </>
+            )}
+            {role === "tc" && <NavLink to="/review/tc-cctv-followups" className={linkClass}>Incident follow-ups</NavLink>}
+            {role === "admin" && (
+              <NavLink to="/review/cctv-cameras" className={linkClass}>Cameras</NavLink>
+            )}
             {role === "passenger" && (
               <>
                 <NavLink to="/book" className={linkClass}>Book Ticket</NavLink>

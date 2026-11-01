@@ -21,7 +21,18 @@ export default function Profile() {
   const [busy, setBusy] = useState("");
 
   useEffect(() => {
-    request("/profile", { token }).then((d) => { setP(d); setName(d.name); setPhone(d.phone); }).catch((e) => setErr((x) => ({ ...x, detail: e.message })));
+    let active = true;
+    setP(null);
+    setName("");
+    setPhone("");
+    setErr((x) => ({ ...x, detail: "" }));
+    request("/profile", { token }).then((d) => {
+      if (!active) return;
+      setP(d); setName(d.name); setPhone(d.phone);
+    }).catch((e) => {
+      if (active) setErr((x) => ({ ...x, detail: e.message }));
+    });
+    return () => { active = false; };
   }, [token]);
 
   const flash = (key, ok, text) => {
@@ -36,6 +47,7 @@ export default function Profile() {
     setBusy("detail");
     try {
       const d = await request("/profile", { method: "PATCH", token, body: { name: name.trim(), phone } });
+      if (localStorage.getItem("armor_token") !== token) return;
       setP(d);
       updateUser({ ...user, name: d.name, phone: d.phone });
       flash("detail", true, "Details saved.");

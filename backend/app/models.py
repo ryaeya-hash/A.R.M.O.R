@@ -14,6 +14,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), default="passenger")  # passenger/staff/admin/tc
     photo_path: Mapped[str | None] = mapped_column(String(255))
+    # Set only after a TC/admin checks the passenger's accessibility documents.
+    divyangjan_status: Mapped[str] = mapped_column(String(12), default="unknown")  # unknown / eligible / ineligible
     is_verified: Mapped[bool] = mapped_column(default=False)
     otp_hash: Mapped[str | None] = mapped_column(String(128))
     otp_expires_at: Mapped[datetime | None]
@@ -157,6 +159,8 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(String(120))
     body: Mapped[str] = mapped_column(Text)
     challan_id: Mapped[int | None] = mapped_column(Integer)
+    # Plain id: CCTV evidence is kept in the separate violations database.
+    violation_id: Mapped[int | None] = mapped_column(Integer)
     is_read: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
 

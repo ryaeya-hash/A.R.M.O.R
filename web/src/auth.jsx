@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { request } from "./api.js";
 
 const AuthContext = createContext(null);
@@ -12,6 +12,18 @@ export function AuthProvider({ children }) {
       return null;
     }
   });
+
+  // Keep another open tab in sync when the browser account is switched there.
+  useEffect(() => {
+    function syncSession(event) {
+      if (event.key !== "armor_token" && event.key !== "armor_user") return;
+      setToken(localStorage.getItem("armor_token"));
+      try { setUser(JSON.parse(localStorage.getItem("armor_user"))); }
+      catch { setUser(null); }
+    }
+    window.addEventListener("storage", syncSession);
+    return () => window.removeEventListener("storage", syncSession);
+  }, []);
 
   // kind: "passenger" (default), "staff" / true, or "review" (admin and TC)
   async function login(email, password, kind = "passenger") {
@@ -30,8 +42,14 @@ export function AuthProvider({ children }) {
   }
 
   function updateUser(u) {
+    // A save request from a page belonging to a previous account can finish
+    // after logout or account switching. Do not let that stale response write
+    // over the currently signed-in account.
+    let storedUser = null;
+    try { storedUser = JSON.parse(localStorage.getItem("armor_user")); } catch {}
+    if (!localStorage.getItem("armor_token") || storedUser?.id !== u?.id) return;
     localStorage.setItem("armor_user", JSON.stringify(u));
-    setUser(u);
+    setUser((current) => current?.id === u?.id ? u : current);
   }
 
   function logout() {

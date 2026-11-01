@@ -13,7 +13,7 @@ export async function request(path, { method = "GET", body, token, form } = {}) 
 
   let res;
   try {
-    res = await fetch(API + path, { method, headers, body: payload });
+    res = await fetch(API + path, { method, headers, body: payload, cache: "no-store" });
   } catch {
     throw new Error("Cannot reach the server. Is the backend running on " + API + "?");
   }
@@ -32,7 +32,7 @@ export async function request(path, { method = "GET", body, token, form } = {}) 
 }
 
 export async function fetchBlob(path, token) {
-  const res = await fetch(API + path, { headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch(API + path, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
   if (!res.ok) throw new Error("Could not load the file.");
   return res.blob();
 }
