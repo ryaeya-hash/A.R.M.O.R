@@ -28,5 +28,5 @@ class ViolationRecord(ViolationBase):
     clip_path: Mapped[str | None] = mapped_column(String(255)) # short video clip on disk
     snapshot_path: Mapped[str | None] = mapped_column(String(255))
     evidence_notes: Mapped[str | None] = mapped_column(Text)   # e.g. GPS points for GPS-based cases
-    status: Mapped[str] = mapped_column(String(15), default="flagged")  # flagged / needs_review / challan_issued / dismissed
+    status: Mapped[str] = mapped_column(String(15), default="flagged")  # flagged / needs_review / challan_issued / dismissed / resolved
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)

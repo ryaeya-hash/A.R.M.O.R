@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 from .config import settings
 from .database import SessionLocal
+from .evidence_files import resolve_evidence_file
 from .models import Challan, Complaint, Notification, User
 from .violation_models import ViolationRecord
 from .violations_db import ViolationSession
@@ -31,8 +32,10 @@ def challan_code(c: Challan) -> str:
     return f"SR-C-{80000 + c.id}"
 
 
-def notify(db: Session, user_id: int, kind: str, title: str, body: str, challan_id: int | None = None) -> None:
-    db.add(Notification(user_id=user_id, kind=kind, title=title, body=body, challan_id=challan_id))
+def notify(db: Session, user_id: int, kind: str, title: str, body: str,
+           challan_id: int | None = None, violation_id: int | None = None) -> None:
+    db.add(Notification(user_id=user_id, kind=kind, title=title, body=body,
+                        challan_id=challan_id, violation_id=violation_id))
 
 
 def amounts(c: Challan, now: datetime | None = None) -> dict:
@@ -84,7 +87,7 @@ def clip_flags(vdb: Session, challans: list[Challan]) -> dict[int, bool]:
     if not ids:
         return {}
     rows = vdb.query(ViolationRecord.id, ViolationRecord.clip_path).filter(ViolationRecord.id.in_(ids)).all()
-    return {i: bool(p and os.path.exists(p)) for i, p in rows}
+    return {i: resolve_evidence_file(p) is not None for i, p in rows}
 
 
 def save_clip(fileobj, filename: str) -> str:
@@ -139,12 +142,24 @@ def report_violation(db: Session, vdb: Session, *, violation_type: str, detected
         else:
             body = (f"{title}. Fine: Rs. {amount:.0f}. "
                     f"Pay within {settings.challan_due_days} days to avoid late fines. If this is not you, you can complain.")
+        if detected_by == "cctv":
+            body += " You can submit a complaint within 30 days of the challan issue date."
         notify(db, passenger.id, "challan", "New challan issued", body, challan.id)
     else:
         rec.status = "needs_review"
+        if detected_by == "cctv":
+            place = " · ".join(part for part in (
+                line, f"Train {train_number}" if train_number else None,
+                f"Coach {coach}" if coach else None, station) if part)
+            title = "CCTV review needed"
+            detail = f" Details: {description}" if description else ""
+            body = f"A possible CCTV {violation_type.replace('_', ' ')} case needs a manual check. {place}. No challan was issued automatically.{detail}"
+            for tc in db.query(User).filter(User.role == "tc").all():
+                notify(db, tc.id, "cctv_review", "CCTV review needed", body,
+                       violation_id=rec.id)
     db.commit()
     vdb.commit()
-    return {"violation_code": rec.violation_code, "status": rec.status,
+    return {"violation_id": rec.id, "violation_code": rec.violation_code, "status": rec.status,
             "challan_code": challan_code(challan) if challan else None, "challan_id": challan.id if challan else None}
 
 

@@ -90,8 +90,10 @@ export default function ReviewDashboard() {
               <div className="grid sm:grid-cols-[1fr_160px] gap-4">
                 <div>
                   <div className="text-xs font-semibold text-slate-500 mb-1">CLIP FROM THE TRAIN</div>
-                  {sel.has_clip ? <AuthVideo path={`/challans/${sel.id}/clip`} className="w-full rounded-lg" />
-                    : <div className="bg-slate-100 text-slate-500 text-sm p-6 rounded-lg">No clip (detected from ticket and GPS data).</div>}
+                  {sel.has_clip && sel.evidence?.detected_by === "cctv" && user?.role !== "admin"
+                    ? <div className="bg-slate-100 text-slate-500 text-sm p-6 rounded-lg">CCTV footage is private to admins. Review the complaint details with the passenger.</div>
+                    : sel.has_clip ? <AuthVideo path={`/challans/${sel.id}/clip`} className="w-full rounded-lg" />
+                      : <div className="bg-slate-100 text-slate-500 text-sm p-6 rounded-lg">No clip (detected from ticket and GPS data).</div>}
                 </div>
                 <div>
                   <div className="text-xs font-semibold text-slate-500 mb-1">REGISTERED PHOTO</div>

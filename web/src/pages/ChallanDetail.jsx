@@ -85,11 +85,13 @@ export default function ChallanDetail() {
       </div>
       {error && <Alert>{error}</Alert>}
 
+      {c.status !== "paid" && c.status !== "waived" && <Alert>You can submit one complaint within 30 days of the challan issue date if you think this challan is incorrect.</Alert>}
+
       <Card>
         <h2 className="font-bold text-navy mb-3">What happened</h2>
         {c.has_clip
           ? <AuthVideo path={`/challans/${c.id}/clip`} className="w-full rounded-lg max-h-80 mb-4" />
-          : <p className="text-sm text-slate-500 mb-3">No video clip for this one. It was detected from your ticket and location data.</p>}
+          : <p className="text-sm text-slate-500 mb-3">No video clip is available for this violation.</p>}
         <div className="text-sm">
           {row("When", fmtUtc(c.occurred_at))}
           {row("Details", ev?.description || c.summary)}
@@ -97,7 +99,13 @@ export default function ChallanDetail() {
           {row("Coach", ev?.coach)}
           {row("Station", ev?.station)}
           {row("Your ticket", ev?.ticket_code)}
-          {row("Found by", ev && (ev.detected_by === "cctv" ? `Camera${ev.confidence ? ` (face match ${(ev.confidence * 100).toFixed(0)}%)` : ""}` : ev.detected_by === "gps" ? "Ticket and location check" : "Ticket checker"))}
+          {row("Found by", ev && (ev.detected_by === "cctv"
+            ? (ev.description?.startsWith("FACE-VERIFIED:")
+              ? "Camera · matched to current registration photo"
+              : ev.description?.startsWith("DEMO-MAPPED:")
+                ? "Camera demo mapping (not face verified)"
+                : `Camera${ev.confidence ? ` (face match ${(ev.confidence * 100).toFixed(0)}%)` : ""}`)
+            : ev.detected_by === "gps" ? "Ticket and location check" : "Ticket checker"))}
         </div>
       </Card>
 

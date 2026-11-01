@@ -47,7 +47,12 @@ def update_profile(data: ProfileUpdate, db: Session = Depends(get_db), user: Use
 def my_photo(user: User = Depends(get_current_user)):
     if not user.photo_path or not os.path.exists(user.photo_path):
         raise HTTPException(404, "No photo")
-    return FileResponse(user.photo_path)
+    # This URL is shared across authenticated accounts. Never let the browser
+    # reuse one passenger's cached image for a later signed-in passenger.
+    return FileResponse(user.photo_path, headers={
+        "Cache-Control": "private, no-store, max-age=0",
+        "Pragma": "no-cache",
+    })
 
 
 @router.post("/photo", response_model=ProfileOut)

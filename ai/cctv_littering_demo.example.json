@@ -1,0 +1,67 @@
+{
+  "section": "Harbour",
+  "line": "Harbour",
+  "station": "Vashi",
+  "train_number": "HSD0800",
+  "metadata_note": "Saved demo clips are configured to the sample train and Vashi; this is not live train position data.",
+  "profile_emails": [
+    "alreya25fernandes@gmail.com",
+    "sojabigail4@gmail.com",
+    "cosmopalstv@gmail.com"
+  ],
+  "events": [
+    {
+      "video": "demo_videos/littering/detetected_thrwoing1.mp4",
+      "camera": "Littering demo 1",
+      "coach": "Coach 11",
+      "outcome": "positive_labeled",
+      "target_email": "sojabigail4@gmail.com",
+      "demo_subject": "pink shirt"
+    },
+    {
+      "video": "demo_videos/littering/detetected_throwing2.mp4",
+      "camera": "Littering demo 2",
+      "coach": "Coach 16",
+      "outcome": "positive_labeled",
+      "target_email": "alreya25fernandes@gmail.com",
+      "demo_subject": "black shirt"
+    },
+    {
+      "video": "demo_videos/littering/detected_throwing3.mp4",
+      "camera": "Littering demo 3",
+      "coach": "Coach 11",
+      "outcome": "positive_labeled",
+      "target_email": "",
+      "demo_subject": "crowded / unclear identity; TC review"
+    },
+    {
+      "video": "demo_videos/littering/detected_throwing4.mp4",
+      "camera": "Littering demo 4",
+      "coach": "Coach 16",
+      "outcome": "positive_labeled",
+      "target_email": "cosmopalstv@gmail.com",
+      "demo_subject": "blue shirt"
+    },
+    {
+      "video": "demo_videos/littering/not_detetced_throwing1.mp4",
+      "camera": "Littering demo 1 missed/uncertain",
+      "coach": "Coach 11",
+      "outcome": "uncertain",
+      "target_email": ""
+    },
+    {
+      "video": "demo_videos/littering/not_detected_throwing2.mp4",
+      "camera": "Littering demo 2 missed/uncertain",
+      "coach": "Coach 16",
+      "outcome": "uncertain",
+      "target_email": ""
+    },
+    {
+      "video": "demo_videos/littering/not_detetected_throwing3.mp4",
+      "camera": "Littering demo 3 missed/uncertain",
+      "coach": "Coach 11",
+      "outcome": "uncertain",
+      "target_email": ""
+    }
+  ]
+}

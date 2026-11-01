@@ -22,11 +22,13 @@ import ReviewLogin from "./pages/ReviewLogin.jsx";
 import ReviewDashboard from "./pages/ReviewDashboard.jsx";
 import Passes from "./pages/Passes.jsx";
 import StaffPasses from "./pages/StaffPasses.jsx";
+import CctvCameras from "./pages/CctvCameras.jsx";
+import TcCctvFollowups from "./pages/TcCctvFollowups.jsx";
 
 function RoleRoute({ role, children }) {
   const { token, user } = useAuth();
   const roles = Array.isArray(role) ? role : [role];
-  if (!token) return <Navigate to={roles[0] === "staff" ? "/staff/login" : roles[0] === "admin" ? "/review/login" : "/login"} replace />;
+  if (!token) return <Navigate to={roles[0] === "staff" ? "/staff/login" : roles[0] === "admin" || roles[0] === "tc" ? "/review/login" : "/login"} replace />;
   if (!roles.includes(user?.role)) return <Navigate to="/" replace />;
   return children;
 }
@@ -51,9 +53,11 @@ export default function App() {
         <Route path="/profile" element={<RoleRoute role="passenger"><Profile /></RoleRoute>} />
         <Route path="/challans" element={<RoleRoute role="passenger"><Challans /></RoleRoute>} />
         <Route path="/challans/:id" element={<RoleRoute role="passenger"><ChallanDetail /></RoleRoute>} />
-        <Route path="/notifications" element={<RoleRoute role="passenger"><Notifications /></RoleRoute>} />
+        <Route path="/notifications" element={<RoleRoute role={["passenger", "admin", "tc"]}><Notifications /></RoleRoute>} />
         <Route path="/review/login" element={<ReviewLogin />} />
         <Route path="/review" element={<RoleRoute role={["admin", "tc"]}><ReviewDashboard /></RoleRoute>} />
+        <Route path="/review/cctv-cameras" element={<RoleRoute role="admin"><CctvCameras /></RoleRoute>} />
+        <Route path="/review/tc-cctv-followups" element={<RoleRoute role="tc"><TcCctvFollowups /></RoleRoute>} />
         <Route path="/staff/login" element={<StaffLogin />} />
         <Route path="/staff" element={<RoleRoute role="staff"><StaffDashboard /></RoleRoute>} />
         <Route path="/staff/register" element={<RoleRoute role="staff"><StaffRegisterPassenger /></RoleRoute>} />

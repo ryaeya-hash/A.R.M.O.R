@@ -133,7 +133,12 @@ export default function CameraCapture({ onCapture }) {
 
   return (
     <div className="mb-4">
-      <span className="block text-sm font-medium text-slate-700 mb-1">Photo (taken with the camera)</span>
+      <span className="block text-sm font-medium text-slate-700 mb-1">Current photo (taken with the camera)</span>
+      <p className="text-xs text-slate-600 mb-2">
+        Take a recent, clear photo of yourself. The CCTV demo compares video faces with this registration photo.
+        A reliable match is required for a demo challan; an unclear or mismatched face goes to TC review and does not
+        receive a challan from face matching alone. Keep your photo up to date so staff can verify your identity.
+      </p>
       {error && <p className="text-sm text-red-600 mb-2">{error}</p>}
 
       {mode === "idle" && (

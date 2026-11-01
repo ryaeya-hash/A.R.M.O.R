@@ -1,0 +1,71 @@
+{
+  "section": "Harbour",
+  "station": "Vashi",
+  "train_number": "HSD0800",
+  "profile_emails": [
+    "alreya25fernandes@gmail.com",
+    "sojabigail4@gmail.com",
+    "cosmopalstv@gmail.com"
+  ],
+  "coaches": [
+    {
+      "coach": "Coach 11",
+      "coach_type": "unknown",
+      "cameras": [
+        {"camera": "general-end", "position": "coach end", "video": "demo_videos/Camera_General_End_COach11.mp4"},
+        {"camera": "general-door2", "position": "Door 2", "video": "demo_videos/Camera_Door2_General_Coach11.mp4"}
+      ]
+    },
+    {
+      "coach": "Coach 3",
+      "coach_type": "second",
+      "cameras": [
+        {"camera": "ladies-door1", "position": "ladies coach door", "video": "demo_videos/Camera_door1.mp4"},
+        {"camera": "covered-1", "position": "covered / uncertain demo 1", "video": "demo_videos/littering/not_detetced_throwing1.mp4"}
+      ]
+    },
+    {
+      "coach": "Coach 2",
+      "coach_type": "second",
+      "cameras": [
+        {"camera": "litter-pink", "position": "littering demo - pink shirt", "video": "demo_videos/littering/detetected_thrwoing1.mp4"}
+      ]
+    },
+    {
+      "coach": "Coach 4",
+      "coach_type": "second",
+      "cameras": [
+        {"camera": "crowded-demo", "position": "crowded littering demo", "video": "demo_videos/littering/detected_throwing3.mp4"}
+      ]
+    },
+    {
+      "coach": "Coach 7",
+      "coach_type": "second",
+      "cameras": [
+        {"camera": "covered-3", "position": "covered / uncertain demo 3", "video": "demo_videos/littering/not_detetected_throwing3.mp4"}
+      ]
+    },
+    {
+      "coach": "Coach 1",
+      "coach_type": "first",
+      "cameras": [
+        {"camera": "litter-blue", "position": "littering demo - blue shirt", "video": "demo_videos/littering/detected_throwing4.mp4"}
+      ]
+    },
+    {
+      "coach": "Coach 6",
+      "coach_type": "first",
+      "cameras": [
+        {"camera": "covered-2", "position": "covered / uncertain demo 2", "video": "demo_videos/littering/not_detected_throwing2.mp4"}
+      ]
+    },
+    {
+      "coach": "Coach 5",
+      "coach_type": "first",
+      "cameras": [
+        {"camera": "first-ladies", "position": "first-class ladies coach", "video": "demo_videos/Camera_FirstClass_Ladies_Caoch5.mp4"},
+        {"camera": "litter-black", "position": "littering demo - black shirt", "video": "demo_videos/littering/detetected_throwing2.mp4"}
+      ]
+    }
+  ]
+}

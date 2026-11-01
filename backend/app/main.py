@@ -18,6 +18,8 @@ from .routers.passes import pass_expiry_reminders
 
 # Adds the new columns to tables created by the first version (PostgreSQL only).
 MIGRATIONS = [
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS divyangjan_status VARCHAR(12) DEFAULT 'unknown'",
+    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS violation_id INTEGER",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_hash VARCHAR(128)",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_expires_at TIMESTAMP",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS otp_sent_at TIMESTAMP",

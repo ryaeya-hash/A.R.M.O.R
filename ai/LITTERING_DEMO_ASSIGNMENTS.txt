@@ -1,0 +1,20 @@
+DEMO CLIP TO ACCOUNT ASSIGNMENTS
+
+The manifest specifies the expected accounts: pink shirt ->
+sojabigail4@gmail.com; black shirt -> alreya25fernandes@gmail.com; blue shirt
+-> cosmopalstv@gmail.com. A demo challan is issued only when the face in the
+video reliably matches the expected passenger's current registration photo
+across multiple frames. The manifest label is not itself proof of identity.
+
+The positive-labeled clips create a demo challan only after the face match
+succeeds. The challan includes a short evidence clip that the passenger can
+open from the notification or challan page. An unclear or different identity
+goes to TC review without an automatic challan.
+
+The crowded positive sample without a target account and the uncertain/covered
+samples are sent to the TC review queue with a short clip and in-app
+notification. They do not create automatic challans.
+
+The evidence clip is a short segment extracted from the source video. This is a
+college demonstration flow and is not an operational railway enforcement
+system.
