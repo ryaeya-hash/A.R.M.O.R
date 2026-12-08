@@ -1,2 +1,5 @@
 ultralytics>=8.3,<9
 requests>=2.31
+insightface>=2.1
+onnxruntime>=1.18
+opencv-python>=4.8,<5
