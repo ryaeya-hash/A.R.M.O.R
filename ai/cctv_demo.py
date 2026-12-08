@@ -1,10 +1,14 @@
 """Offline CCTV pilot for saved coach videos.
 
-People are detected and tracked with YOLO + ByteTrack. Faces are detected inside
-each tracked person box and matched against pre-enrolled passenger embeddings
-(`python ai/enroll.py`) using InsightFace (ArcFace) across the best 3-5 sharp,
-frontal frames. Unknown, occluded, or low-confidence faces are never guessed;
-they are routed as `needs_review` with an evidence clip.
+Integrates:
+  - Phase 2: YOLO11n + ByteTrack person tracking & InsightFace ArcFace matching
+             against pre-enrolled passenger embeddings (`python ai/enroll.py`)
+             with ticket/gate_log candidate priority and best-5-frame voting.
+  - Phase 3: Trained YOLO11n litter detector (`ai/models/litter_yolo11n.pt`) +
+             temporal separation/floor rule (`ai/litter_rule.py`).
+  - Phase 4: Ticketless, wrong-coach (where DB supports travel_class /
+             divyangjan_status), and littering reporting to POST /internal/violations
+             using X-API-Key from environment / backend/.env.
 """
 from __future__ import annotations
 
@@ -35,9 +39,17 @@ from face_engine import (
     load_enrolled_embeddings,
     match_track_observations,
 )
+from litter_rule import LitterEvent, LitteringDetector
+from violation_rules import (
+    HIGH_CONF_ARCFACE,
+    calibrate_face_confidence,
+    evaluate_track_violations,
+    find_valid_tickets_and_passes,
+)
 
 
 OUTPUT_DIR = AI_DIR / "output"
+DEFAULT_LITTER_MODEL = AI_DIR / "models" / "litter_yolo11n.pt"
 
 
 def open_database():
@@ -49,12 +61,12 @@ def open_database():
     try:
         from app.config import settings
         from app.database import SessionLocal
-        from app.models import Ticket, Train, User
+        from app.models import Train, User
     except Exception as exc:
         raise RuntimeError("Could not load the A.R.M.O.R backend. Install backend requirements first.") from exc
     finally:
         os.chdir(orig_cwd)
-    return SessionLocal, User, Ticket, Train, settings
+    return SessionLocal, User, Train, settings
 
 
 def find_yolo_weights(requested: str, launch_dir: Path) -> Path:
@@ -64,9 +76,16 @@ def find_yolo_weights(requested: str, launch_dir: Path) -> Path:
     return Path(requested)
 
 
+def resolve_api_key(settings) -> str:
+    key = (os.environ.get("INTERNAL_API_KEY") or getattr(settings, "internal_api_key", "") or "").strip()
+    if not key:
+        raise RuntimeError("INTERNAL_API_KEY is missing from environment and backend/.env.")
+    return key
+
+
 def post_review_candidate(
     args,
-    settings,
+    api_key: str,
     clip_path: Path,
     *,
     violation_type: str,
@@ -81,22 +100,23 @@ def post_review_candidate(
     event_at: datetime | None = None,
     confidence: float | None = None,
     match_reason: str = "",
+    snapshot_path: Path | None = None,
 ):
     notes = (
         f"camera={args.camera}; coach_type={args.coach_type}; track_id={track_id}; "
         f"first_frame={first_frame}; fps={fps:.3f}; usable_face_observations={match_observations}; "
         f"arcface_cosine={top_similarity}; match_reason={match_reason or 'n/a'}; "
+        f"evidence_image={snapshot_path.name if snapshot_path else 'none'}; "
         f"demo_outcome={getattr(args, 'demo_outcome', '') or 'none'}; "
-        f"target_profile_email={getattr(args, 'target_email', '') or 'not specified'}; "
         f"recording_timestamp_embedded=no"
     )
     fields = {
         "violation_type": violation_type,
         "detected_by": "cctv",
-        "train_number": args.train,
-        "line": args.line,
-        "coach": args.coach,
-        "station": args.station,
+        "train_number": (args.train or "")[:20],
+        "line": (args.line or "")[:20],
+        "coach": (args.coach or "")[:10],
+        "station": (args.station or "")[:80],
         "description": description or f"Unidentified person in camera {args.camera}, track {track_id}; TC review required.",
         "evidence_notes": notes,
         "occurred_at": (event_at or datetime.utcnow()).isoformat(timespec="seconds"),
@@ -110,7 +130,7 @@ def post_review_candidate(
     with clip_path.open("rb") as video_file:
         response = requests.post(
             args.api.rstrip("/") + "/internal/violations",
-            headers={"X-API-Key": settings.internal_api_key},
+            headers={"X-API-Key": api_key},
             data=fields,
             files={"clip": (clip_path.name, video_file, "video/mp4")},
             timeout=120,
@@ -160,7 +180,6 @@ def match_with_ticket_priority(
         res = match_track_observations(observations, ticket_candidates, threshold=threshold)
         if res["matched"] is not None:
             return res
-        # Check non-ticketed enrolled passengers at a slightly stricter margin (for ticketless checks)
         ticket_ids = {p.passenger_id for p in ticket_candidates}
         others = [p for p in all_people if p.passenger_id not in ticket_ids]
         if others:
@@ -171,7 +190,7 @@ def match_with_ticket_priority(
     return match_track_observations(observations, all_people, threshold=threshold)
 
 
-def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], analyzer, settings):
+def process_video(args, yolo_model_path: Path, litter_model_path: Path | None, people: list[EnrolledPassenger], analyzer, api_key: str):
     source = Path(args.video).expanduser().resolve()
     if not source.is_file():
         raise FileNotFoundError(f"Video not found: {source}")
@@ -205,9 +224,15 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
     print(f"  Candidate filter: {cand_note} (enrolled pool={len(people)}).", flush=True)
 
     yolo = YOLO(str(yolo_model_path))
+    litter_yolo = YOLO(str(litter_model_path)) if litter_model_path and litter_model_path.is_file() else None
+    litter_detector = LitteringDetector(fps=fps) if litter_yolo is not None else None
+    if litter_yolo is not None:
+        print(f"  Litter detector enabled: {litter_model_path.name} (conf >= {args.litter_conf})", flush=True)
+
     frame_index = 0
     tracks: dict[int, dict] = {}
     usable_counts: dict[int, int] = defaultdict(int)
+    litter_events_by_track: dict[int, list[LitterEvent]] = defaultdict(list)
 
     try:
         while True:
@@ -229,12 +254,14 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
 
             boxes = result.boxes
             sample_faces_this_frame = args.face_stride <= 1 or ((frame_index - 1) % args.face_stride == 0)
+            persons_in_frame: dict[int, tuple[int, int, int, int]] = {}
 
             if boxes is not None and boxes.id is not None:
                 for xyxy, tid_raw in zip(boxes.xyxy.cpu().numpy(), boxes.id.cpu().numpy().astype(int)):
                     tid = int(tid_raw)
                     x1, y1, x2, y2 = [int(v) for v in xyxy]
-                    info = tracks.setdefault(tid, {"first": frame_index, "last": frame_index, "obs": []})
+                    persons_in_frame[tid] = (x1, y1, x2, y2)
+                    info = tracks.setdefault(tid, {"first": frame_index, "last": frame_index, "obs": [], "best_frame_img": None})
                     info["last"] = frame_index
 
                     if sample_faces_this_frame and usable_counts[tid] < 15 and (x2 - x1) >= 36 and (y2 - y1) >= 56:
@@ -247,6 +274,8 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
                             for o in obs:
                                 fx1, fy1, fx2, fy2 = o.bbox_in_frame
                                 cv2.rectangle(frame, (fx1, fy1), (fx2, fy2), (0, 220, 255), 1)
+                            if info["best_frame_img"] is None:
+                                info["best_frame_img"] = frame.copy()
 
                     cv2.rectangle(frame, (x1, y1), (x2, y2), (30, 180, 30), 2)
                     cv2.putText(
@@ -256,6 +285,27 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
                         cv2.FONT_HERSHEY_SIMPLEX,
                         0.55,
                         (30, 180, 30),
+                        2,
+                        cv2.LINE_AA,
+                    )
+
+            if litter_yolo is not None and litter_detector is not None:
+                lres = litter_yolo.predict(frame, imgsz=416, conf=args.litter_conf, verbose=False)[0]
+                lits: list[tuple[tuple[int, int, int, int], float]] = []
+                if lres.boxes is not None:
+                    for lxy, lcf in zip(lres.boxes.xyxy.cpu().numpy(), lres.boxes.conf.cpu().numpy()):
+                        lbox = tuple(int(v) for v in lxy)
+                        lits.append((lbox, float(lcf)))
+                        cv2.rectangle(frame, (lbox[0], lbox[1]), (lbox[2], lbox[3]), (0, 140, 255), 2)
+                for ev in litter_detector.update(frame_index, height, persons_in_frame, lits):
+                    litter_events_by_track[ev.person_track_id].append(ev)
+                    cv2.putText(
+                        frame,
+                        f"LITTER T{ev.person_track_id}",
+                        (ev.litter_bbox[0], max(25, ev.litter_bbox[1] - 10)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.6,
+                        (0, 0, 255),
                         2,
                         cv2.LINE_AA,
                     )
@@ -270,17 +320,14 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
         capture.release()
         writer.release()
 
-    # Match each track using its best 3-5 sharp frontal frames
-    track_matches: dict[int, dict] = {}
-    for tid, info in tracks.items():
-        track_matches[tid] = match_with_ticket_priority(
-            info["obs"],
-            people,
-            ticket_candidates,
-            threshold=args.face_threshold,
+    track_matches: dict[int, dict] = {
+        tid: match_with_ticket_priority(
+            info["obs"], people, ticket_candidates, threshold=args.face_threshold
         )
+        for tid, info in tracks.items()
+    }
 
-    SessionLocal, User, Ticket, Train, _ = open_database()
+    SessionLocal, User, Train, _ = open_database()
     db = SessionLocal()
     try:
         target_email = (getattr(args, "target_email", "") or "").strip().lower()
@@ -294,21 +341,12 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
             matched_ids.add(demo_target.id)
         users = {u.id: u for u in db.query(User).filter(User.id.in_(matched_ids or [0])).all()}
         train = db.query(Train).filter(Train.number == args.train).first()
-        tickets_by_passenger = defaultdict(list)
-        if train:
-            ticket_rows = db.query(Ticket).filter(
-                Ticket.passenger_id.in_(list(users) or [0]),
-                Ticket.journey_date == args.event_at.date(),
-                Ticket.status == "active",
-                Ticket.payment_status == "paid",
-            ).all()
-            for ticket in ticket_rows:
-                if ticket.train_id == train.id or ticket.second_train_id == train.id:
-                    if ticket.valid_from and args.event_at < ticket.valid_from:
-                        continue
-                    if ticket.valid_until and args.event_at > ticket.valid_until:
-                        continue
-                    tickets_by_passenger[ticket.passenger_id].append(ticket)
+        tickets_by_passenger: dict[int, list] = {}
+        passes_by_passenger: dict[int, list] = {}
+        for uid in users:
+            t_list, p_list = find_valid_tickets_and_passes(db, uid, train, args.event_at)
+            tickets_by_passenger[uid] = t_list
+            passes_by_passenger[uid] = p_list
     finally:
         db.close()
 
@@ -361,76 +399,83 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
         mres = track_matches[track_id]
         matched_user = users.get(mres["matched"].passenger_id) if mres["matched"] is not None else None
         best_similarity = round(float(mres["score"]), 4) if mres["frames_used"] > 0 else None
-        violation_type = None
-        ticket_id = None
-        description = ""
-        confidence = None
+        track_litter = litter_events_by_track.get(track_id, [])
 
         if demo_outcome in ("positive_labeled", "uncertain"):
             matched_user = demo_identity
-            violation_type = "littering"
             if demo_outcome == "positive_labeled" and matched_user:
-                confidence = 0.95
+                calibrated = calibrate_face_confidence(
+                    mres["score"], base_threshold=args.face_threshold, high_conf_arcface=HIGH_CONF_ARCFACE
+                )
+                conf_val = max(0.85, calibrated) if mres["score"] >= args.face_threshold else calibrated
                 subject = getattr(args, "demo_subject", "")
                 subject_phrase = f" showing the {subject}" if subject else ""
-                description = (
-                    f"FACE-VERIFIED: Littering shown in this user-labeled sample clip. "
-                    f"The face in the clip{subject_phrase} matched {matched_user.name}'s registration photo "
-                    f"across {mres['votes']}/{mres['frames_used']} top frames (ArcFace cosine {best_similarity})."
-                )
+                track_violations = [{
+                    "violation_type": "littering",
+                    "passenger_id": matched_user.id,
+                    "ticket_id": None,
+                    "confidence": conf_val,
+                    "description": (
+                        f"FACE-VERIFIED: Littering shown in sample clip{subject_phrase}. "
+                        f"Matched {matched_user.name} (ArcFace {best_similarity}, "
+                        f"votes={mres['votes']}/{mres['frames_used']}; model_litter_events={len(track_litter)})."
+                    ),
+                }]
             else:
-                description = (
-                    "Littering demo clip requires TC follow-up. "
-                    "The recorded event or passenger identity is uncertain; no challan was issued automatically."
-                )
-        elif matched_user and args.coach_type == "first":
-            active = tickets_by_passenger.get(matched_user.id, [])
-            allowed = any(t.travel_class == "first" for t in active)
-            if active and not allowed:
-                violation_type = "wrong_coach"
-                ticket_id = active[0].id
-                description = (
-                    f"Possible wrong-coach travel: registration match {matched_user.name} has a "
-                    f"{active[0].travel_class}-class ticket for this train, but camera {args.camera} "
-                    "is configured for a first-class coach. TC confirmation required."
-                )
-        elif matched_user and args.coach_type == "divyangjan":
-            eligibility = matched_user.divyangjan_status or "unknown"
-            if eligibility != "eligible":
-                violation_type = "wrong_coach"
-                active = tickets_by_passenger.get(matched_user.id, [])
-                ticket_id = active[0].id if active else None
-                description = (
-                    f"Possible use of a Divyangjan coach by registration match {matched_user.name}; "
-                    f"eligibility status is {eligibility}. A TC must verify status before any challan."
-                )
+                track_violations = [{
+                    "violation_type": "littering",
+                    "passenger_id": None,
+                    "ticket_id": None,
+                    "confidence": None,
+                    "description": (
+                        "Littering demo clip requires TC follow-up. "
+                        "The recorded event or passenger identity is uncertain; no challan was issued automatically."
+                    ),
+                }]
+        else:
+            uid = matched_user.id if matched_user else None
+            track_violations = evaluate_track_violations(
+                track_id=track_id,
+                camera=args.camera,
+                coach_type=args.coach_type,
+                train_number=args.train,
+                train_exists=train is not None,
+                matched_user=matched_user,
+                match_result=mres,
+                active_tickets=tickets_by_passenger.get(uid, []) if uid else [],
+                active_passes=passes_by_passenger.get(uid, []) if uid else [],
+                litter_events=track_litter,
+                face_threshold=args.face_threshold,
+            )
 
-        if matched_user and not violation_type:
+        if matched_user and not track_violations:
             print(
-                f"  Track {track_id}: verified match {matched_user.name} "
-                f"(ArcFace cosine {best_similarity}, votes={mres['votes']}/{mres['frames_used']})"
+                f"  Track {track_id}: verified passenger {matched_user.name} has valid ticket/pass "
+                f"(ArcFace {best_similarity}, votes={mres['votes']}/{mres['frames_used']}) -> OK"
             )
             continue
 
         start = max(0.0, info["first"] / fps - 2.0)
         clip_path = OUTPUT_DIR / f"evidence_{safe}_track_{track_id}.mp4"
         if not write_evidence_clip(source, clip_path, start, min(8.0, max(4.0, duration - start))):
-            print(f"  Track {track_id}: could not create evidence clip; skipped TC alert.")
+            print(f"  Track {track_id}: could not create evidence clip; skipped alert.")
             continue
-        alerts.append({
-            "track_id": track_id,
-            "clip_path": clip_path,
-            "first_frame": info["first"],
-            "observations": mres["frames_used"],
-            "similarity": best_similarity,
-            "match_reason": mres["reason"],
-            "violation_type": violation_type or "ticketless",
-            "passenger_id": matched_user.id if matched_user and violation_type else None,
-            "ticket_id": ticket_id,
-            "confidence": confidence,
-            "description": description
-            or f"Could not reliably match the person in camera {args.camera}, track {track_id} ({mres['reason']}). TC check required.",
-        })
+        snap_path = None
+        if info["best_frame_img"] is not None:
+            snap_path = OUTPUT_DIR / f"evidence_{safe}_track_{track_id}.jpg"
+            cv2.imwrite(str(snap_path), info["best_frame_img"])
+
+        for v in track_violations:
+            alerts.append({
+                "track_id": track_id,
+                "clip_path": clip_path,
+                "snapshot_path": snap_path,
+                "first_frame": info["first"],
+                "observations": mres["frames_used"],
+                "similarity": best_similarity,
+                "match_reason": mres["reason"],
+                **v,
+            })
 
     if demo_outcome in ("positive_labeled", "uncertain") and not tracks:
         clip_path = OUTPUT_DIR / f"evidence_{safe}_track_unknown.mp4"
@@ -438,6 +483,7 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
             alerts.append({
                 "track_id": 0,
                 "clip_path": clip_path,
+                "snapshot_path": None,
                 "first_frame": 1,
                 "observations": 0,
                 "similarity": None,
@@ -450,13 +496,13 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
             })
 
     print(f"Annotated video: {output_video}")
-    print(f"Detected/tracked {len(tracks)} person track(s); {len(alerts)} CCTV case(s) need TC review.")
+    print(f"Detected/tracked {len(tracks)} person track(s); {len(alerts)} violation report(s) queued.")
     if not args.no_report:
         for alert in alerts:
             try:
                 data = post_review_candidate(
                     args,
-                    settings,
+                    api_key,
                     alert["clip_path"],
                     violation_type=alert["violation_type"],
                     track_id=alert["track_id"],
@@ -470,27 +516,33 @@ def process_video(args, yolo_model_path: Path, people: list[EnrolledPassenger], 
                     event_at=args.event_at,
                     confidence=alert["confidence"],
                     match_reason=alert["match_reason"],
+                    snapshot_path=alert["snapshot_path"],
                 )
                 if data.get("status") == "challan_issued":
-                    print(f"  Passenger challan created: {data.get('challan_code')} ({data.get('violation_code')})")
+                    print(f"  Passenger challan created: {data.get('challan_code')} ({data.get('violation_code')}, {alert['violation_type']})")
                 elif data.get("status") == "needs_review":
-                    print(f"  TC follow-up notification created: {data.get('violation_code')}")
+                    print(f"  TC follow-up notification created: {data.get('violation_code')} ({alert['violation_type']})")
                 else:
                     print(f"  CCTV report saved: {data.get('violation_code')} ({data.get('status')})")
             except Exception as exc:
                 print(f"  Could not send track {alert['track_id']} to the backend: {exc}")
                 print("  Keep the evidence clip and retry after the backend is running.")
     else:
+        for alert in alerts:
+            print(
+                f"  [DRY-RUN] track={alert['track_id']} type={alert['violation_type']} "
+                f"passenger_id={alert['passenger_id']} conf={alert['confidence']} clip={alert['clip_path'].name}"
+            )
         print("--no-report set: no alerts were sent to the backend.")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run the saved-video CCTV identity and coach-rule demo.")
+    parser = argparse.ArgumentParser(description="Run the saved-video CCTV identity, ticketless, wrong-coach, and littering pipeline.")
     parser.add_argument("--video", help="Path to one saved coach-camera video")
     parser.add_argument("--manifest", help="JSON file with section/train/coach/camera video entries")
     parser.add_argument("--line", default="Harbour", help="Railway line or section name")
-    parser.add_argument("--train", default="VASHI-DEMO", help="Train number/name for the TC alert")
-    parser.add_argument("--station", default="Vashi", help="Station or location label for the demo")
+    parser.add_argument("--train", default="VASHI-DEMO", help="Train number/name for ticket lookup")
+    parser.add_argument("--station", default="Vashi", help="Station or location label")
     parser.add_argument("--coach", default="C1", help="Coach code")
     parser.add_argument(
         "--coach-type",
@@ -501,7 +553,10 @@ def main():
     parser.add_argument("--camera", default="door-1", help="Camera position/code")
     parser.add_argument("--event-at", default="", help="Recording datetime in ISO format; defaults to now")
     parser.add_argument("--api", default="http://localhost:8000", help="A.R.M.O.R backend URL")
-    parser.add_argument("--yolo", default="yolo11n.pt", help="Ultralytics model file/name")
+    parser.add_argument("--yolo", default="yolo11n.pt", help="YOLO person detector weights")
+    parser.add_argument("--litter-model", default=str(DEFAULT_LITTER_MODEL), help="Fine-tuned YOLO litter weights (optional)")
+    parser.add_argument("--litter-conf", type=float, default=0.25, help="Litter detection confidence threshold")
+    parser.add_argument("--no-litter", action="store_true", help="Disable YOLO litter detector")
     parser.add_argument("--person-conf", type=float, default=0.35, help="Person detector confidence threshold")
     parser.add_argument("--face-threshold", type=float, default=DEFAULT_ARCFACE_THRESHOLD, help="ArcFace cosine threshold")
     parser.add_argument("--face-stride", type=int, default=3, help="Sample face recognition every Nth frame")
@@ -533,6 +588,11 @@ def main():
             args.event_at = datetime.utcnow()
 
         yolo_path = find_yolo_weights(args.yolo, launch_dir)
+        litter_path = None
+        if not args.no_litter:
+            cand = find_yolo_weights(args.litter_model, launch_dir)
+            if cand.is_file():
+                litter_path = cand
 
         manifest = None
         allowed_emails = [e.strip().lower() for e in args.profile_emails.split(",") if e.strip()]
@@ -541,13 +601,21 @@ def main():
                 manifest = json.load(handle)
             allowed_emails = [e.strip().lower() for e in manifest.get("profile_emails", allowed_emails) if e.strip()]
 
-        people = load_enrolled_embeddings()
-        if allowed_emails:
-            people = [p for p in people if p.email.lower() in allowed_emails]
-        print(f"Loaded {len(people)} pre-enrolled passenger embedding(s) from ai/models/passenger_embeddings.npy.")
+        try:
+            people = load_enrolled_embeddings()
+            if allowed_emails:
+                people = [p for p in people if p.email.lower() in allowed_emails]
+            print(f"Loaded {len(people)} pre-enrolled passenger embedding(s) from ai/models/passenger_embeddings.npy.")
+        except FileNotFoundError:
+            people = []
+            print(
+                "Note: ai/models/passenger_embeddings.npy not found yet (run 'python ai/enroll.py' after registering passengers). "
+                "Continuing with 0 enrolled faces (all tracks route to needs_review)."
+            )
 
         analyzer = create_face_analyzer(det_size=(320, 320), det_thresh=0.5)
-        _, _, _, _, settings = open_database()
+        _, _, _, settings = open_database()
+        api_key = resolve_api_key(settings)
 
         jobs = []
         if args.manifest:
@@ -557,7 +625,7 @@ def main():
                     job.line = manifest.get("line", manifest.get("section", args.line))
                     job.station = manifest.get("station", args.station)
                     job.train = manifest.get("train_number", args.train)
-                    job.coach = event.get("coach", "Unknown")
+                    job.coach = event.get("coach", "Unknown")[:10]
                     job.coach_type = event.get("coach_type", "unknown")
                     job.camera = event.get("camera", event.get("video", "saved clip"))
                     job.demo_outcome = event.get("outcome", "uncertain")
@@ -573,7 +641,7 @@ def main():
                         job.line = manifest.get("section", args.line)
                         job.station = manifest.get("station", args.station)
                         job.train = manifest.get("train_number", args.train)
-                        job.coach = coach.get("coach", "unknown")
+                        job.coach = coach.get("coach", "unknown")[:10]
                         job.coach_type = coach.get("coach_type", "unknown")
                         job.camera = camera.get("camera", camera.get("position", "camera"))
                         video = Path(camera["video"]).expanduser()
@@ -586,7 +654,7 @@ def main():
             jobs = [args]
 
         for job in jobs:
-            process_video(job, yolo_path, people, analyzer, settings)
+            process_video(job, yolo_path, litter_path, people, analyzer, api_key)
     except Exception as exc:
         print(f"CCTV demo stopped: {exc}", file=sys.stderr)
         raise SystemExit(1)

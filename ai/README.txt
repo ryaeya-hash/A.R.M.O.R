@@ -49,9 +49,9 @@ demo, not a littering-action model. Do not describe these labels as detections
 made by the current AI model.
 
 The littering clips use expected accounts in the manifest: the pink-shirt clip
-expects sojabigail4@gmail.com, the black-shirt clip expects
-alreya25fernandes@gmail.com, and the blue-shirt clip expects
-cosmopalstv@gmail.com. A positive clip creates a demo challan only if the face
+expects passenger1.demo@example.com, the black-shirt clip expects
+passenger2.demo@example.com, and the blue-shirt clip expects
+passenger3.demo@example.com. A positive clip creates a demo challan only if the face
 reliably matches the expected account's current registration photo across
 multiple frames. If the identity is unclear or matches a different account,
 the clip goes to TC review; it is not fined automatically. Each challan has a

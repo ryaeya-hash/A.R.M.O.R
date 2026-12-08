@@ -3,17 +3,17 @@
   "clips": [
     {
       "video": "ai/demo_videos/littering/detetected_thrwoing1.mp4",
-      "expected_email": "sojabigail4@gmail.com",
+      "expected_email": "passenger1.demo@example.com",
       "label": "Abigail - close/indoor"
     },
     {
       "video": "ai/demo_videos/littering/detetected_throwing2.mp4",
-      "expected_email": "alreya25fernandes@gmail.com",
+      "expected_email": "passenger2.demo@example.com",
       "label": "Alreya - close/indoor"
     },
     {
       "video": "ai/demo_videos/littering/detected_throwing4.mp4",
-      "expected_email": "cosmopalstv@gmail.com",
+      "expected_email": "passenger3.demo@example.com",
       "label": "Teammate 3 - close/indoor"
     },
     {

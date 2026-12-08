@@ -1,8 +1,8 @@
 DEMO CLIP TO ACCOUNT ASSIGNMENTS
 
 The manifest specifies the expected accounts: pink shirt ->
-sojabigail4@gmail.com; black shirt -> alreya25fernandes@gmail.com; blue shirt
--> cosmopalstv@gmail.com. A demo challan is issued only when the face in the
+passenger1.demo@example.com; black shirt -> passenger2.demo@example.com; blue shirt
+-> passenger3.demo@example.com. A demo challan is issued only when the face in the
 video reliably matches the expected passenger's current registration photo
 across multiple frames. The manifest label is not itself proof of identity.
 

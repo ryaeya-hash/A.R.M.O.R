@@ -3,9 +3,9 @@
   "station": "Vashi",
   "train_number": "HSD0800",
   "profile_emails": [
-    "alreya25fernandes@gmail.com",
-    "sojabigail4@gmail.com",
-    "cosmopalstv@gmail.com"
+    "passenger2.demo@example.com",
+    "passenger1.demo@example.com",
+    "passenger3.demo@example.com"
   ],
   "coaches": [
     {

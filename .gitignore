@@ -1,13 +1,77 @@
-__pycache__/
-*.pyc
+# Environment & secrets (allow .env.example templates)
 .env
+.env.*
+!.env.example
+!**/.env.example
+
+# Python & virtual environments
 venv/
 .venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Node / Web frontend builds
 node_modules/
+build/
+dist/
+web/*/dist/
+web/_codex_verify_armor_features/
+
+# Mobile build outputs
+.dart_tool/
+.gradle/
+android/app/build/
+ios/Pods/
+ios/build/
+*.apk
+*.ipa
+
+# Uploaded photos, documents & generated CCTV evidence
 uploads/
-*.mp4
-*.pt
+backend/uploads/
+evidence/
+backend/evidence/
+
+# AI weights, embeddings, datasets, training runs, debug crops & videos
 ai/models/
 ai/output/
-.dart_tool/
-build/
+ai/debug_out/
+ai/datasets/
+ai/runs/
+ai/demo_synthetic/
+ai/*.local.json
+runs/
+*.pt
+*.pth
+*.onnx
+*.npy
+*.npz
+*.mp4
+*.avi
+*.mov
+*.webm
+
+# Database dumps & local SQLite files
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+
+# IDE & OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Keys, certificates & Firebase/service-account JSONs
+*.pem
+*.key
+*.p12
+*.pfx
+*firebase*.json
+*service-account*.json
+*serviceAccount*.json
+google-services.json
+GoogleService-Info.plist

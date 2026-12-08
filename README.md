@@ -62,12 +62,7 @@ flowchart LR
 
 ## Screenshots
 
-> Add your screenshots under `docs/screenshots/` and update the links below before final submission.
-
-- **Passenger Ticket & Live Map**: `![Passenger Live Trip](docs/screenshots/passenger-live-trip.png)`
-- **Challan & Evidence Clip View**: `![Challan Detail](docs/screenshots/challan-detail.png)`
-- **TC CCTV Follow-up Queue**: `![TC Review Queue](docs/screenshots/tc-review.png)`
-- **Staff Counter Desk**: `![Staff Counter](docs/screenshots/staff-counter.png)`
+*UI screenshots (Passenger Live Trip map, Challan & Evidence Clip view, TC CCTV Follow-up queue, and Staff Counter desk) will be added soon.*
 
 ---
 
@@ -108,13 +103,13 @@ python -m uvicorn app.main:app --reload
 ```
 On startup, the backend automatically creates tables, runs PostgreSQL column migrations, and seeds sample suburban trains and stops.
 
-Create an Admin and a TC account (staff cannot self-register):
+Create an Admin, Counter Staff, and TC account (staff cannot self-register):
 ```bash
 cd ~/armor/backend
 source venv/Scripts/activate
-python create_staff.py create "Admin Name" admin@example.com 9876543211 admin
-python create_staff.py create "TC Name" tc@example.com 9876543212 tc
+python seed_demo_accounts.py
 ```
+*(Or create individual accounts with `python create_staff.py create "Name" email@example.com 9876543211 admin`.)*
 
 ### 5. Start the Web Frontend (`http://localhost:5173`)
 Open a second Git Bash tab:
@@ -130,6 +125,7 @@ In Git Bash (using the backend virtual environment):
 ```bash
 cd ~/armor
 source backend/venv/Scripts/activate
+pip uninstall -y opencv-python-headless
 pip install -r ai/requirements.txt
 ```
 
@@ -149,8 +145,8 @@ Large model weights are kept out of git in `ai/models/`:
 
 | Variable | Purpose | Example Placeholder |
 |---|---|---|
-| `DATABASE_URL` | Main PostgreSQL connection string | `postgresql+psycopg2://armor:armor@localhost:5432/armor` |
-| `VIOLATIONS_DATABASE_URL` | Separate DB for clips & violation records (optional; falls back to main DB if empty) | `postgresql+psycopg2://armor:armor@localhost:5432/armor_violations` |
+| `DATABASE_URL` | Main PostgreSQL connection string | `postgresql+psycopg2://armor:your-db-password@localhost:5432/armor` |
+| `VIOLATIONS_DATABASE_URL` | Separate DB for clips & violation records (optional; falls back to main DB if empty) | `postgresql+psycopg2://armor:your-db-password@localhost:5432/armor_violations` |
 | `SECRET_KEY` | Secret key used to sign JWT login tokens | `replace-with-a-long-random-secret` |
 | `INTERNAL_API_KEY` | Shared secret header (`X-API-Key`) for AI & GPS modules calling `POST /internal/violations` | `replace-with-a-long-random-key` |
 | `SMTP_HOST` / `SMTP_PORT` | SMTP server for OTP & notification emails | `smtp.gmail.com` / `465` |
@@ -174,11 +170,18 @@ Large model weights are kept out of git in `ai/models/`:
    ```bash
    python ai/debug_pipeline.py --video path/to/clip.mp4
    ```
-4. **Create a sample challan / late-fee demo via CLI**:
+4. **Generate a privacy-safe synthetic demo clip & portrait (no real faces/clips needed)**:
+   ```bash
+   python ai/create_synthetic_demo.py
+   python ai/cctv_demo.py --manifest ai/demo_synthetic/synthetic_manifest.json --no-report
+   ```
+5. **Create a sample challan / late-fee demo via CLI**:
    ```bash
    cd ~/armor/backend
    python demo_violation.py passenger@example.com --days-old 25
    ```
+
+> More details: [Architecture & AI Pipeline](docs/architecture.md) · [AI Evaluation Report](docs/ai-evaluation.md) · [Security Policy](SECURITY.md)
 
 ---
 
@@ -237,17 +240,17 @@ Evaluated **only on the held-out `test` split (`50` images, `108` litter instanc
 - **Offline Video Prototype**: CCTV analysis runs on saved MP4 clips rather than live RTSP camera streams.
 - **Litter Domain Gap**: The litter detector was trained on TACO outdoor/general waste (`CC BY 4.0`); adding labelled frames from coach interiors will improve in-coach recall.
 - **Mobile App**: `mobile/` is currently empty (placeholder for future React Native/Flutter client).
-- **Phase 4 Integration Pending**: Full ticketless & wrong-coach rule wiring into `ai/cctv_demo.py` is scheduled next.
+- **Coach Roster & Ladies Coach Rules**: The database has no `coaches` table or passenger `gender` field, so coach-number rosters and Ladies-coach enforcement are marked as **future work** (`first`-class and `divyangjan` checks work via `--coach-type` + `Ticket.travel_class` / `User.divyangjan_status`).
 
 ---
 
 ## Team & Dataset Attribution
 
-- **Team**: *(Add team member names, roles, and college details here)*
+- **Team**: Alreya Fernandes, Abigail Soj, Lena Sojan, Angela Fernandes, Akshaya Gullipilli
 - **Dataset Attribution**: Litter detection uses the **TACO (Trash Annotations in Context)** dataset (Proença & Simões, 2020, `arXiv:2003.06975`), licensed under **CC BY 4.0**.
 
 ---
 
 ## Licence
 
-This project is intended for academic/college demonstration. *(A `LICENSE` file will be added in the final repository cleanup.)*
+Released under the [MIT License](LICENSE).
