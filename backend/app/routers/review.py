@@ -6,7 +6,8 @@ from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from ..challan_logic import FINES, VIOLATION_TITLES, amounts, challan_code, challan_out, clip_flags, notify
-from ..evidence_files import browser_video_file, display_demo_coach, resolve_evidence_file
+from ..config import settings
+from ..evidence_files import browser_video_file, display_demo_coach, resolve_evidence_file, synthetic_camera_feed
 from ..deps import get_db, require_roles
 from ..models import Challan, Complaint, Notification, Ticket, Train, TrainStop, User
 from ..locals_data import LINES, fmt
@@ -177,9 +178,12 @@ def cctv_demo_camera_video(camera_id: str, who: User = Depends(admin_only)):
     if not camera:
         raise HTTPException(404, "Camera feed not found")
     path = DEMO_CAMERA_ROOT / camera["file"]
-    if not path.is_file():
-        raise HTTPException(404, "Demo video is missing. Re-extract the CCTV package including ai/demo_videos.")
-    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
+    if path.is_file():
+        return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
+    fallback = synthetic_camera_feed(camera, Path(settings.evidence_dir) / "synthetic_cameras")
+    if fallback is not None and fallback.is_file():
+        return FileResponse(fallback, media_type="video/webm", headers={"Cache-Control": "private, no-store"})
+    raise HTTPException(404, "Demo video is unavailable.")
 
 
 @router.get("/cctv-alerts")
